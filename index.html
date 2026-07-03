@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pomodoro</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e2230; --text:#e8eaf0; --dim:#8a90a3;
+    --good:#4cd97b; --ok:#f7b731; --poor:#ff6b6b; --line:#ffffff12;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;
+    display:flex; flex-direction:column; overflow:hidden;
+  }
+
+  /* ---------- header ---------- */
+  header{
+    display:flex; align-items:center; gap:18px;
+    padding:10px 18px; border-bottom:1px solid var(--line); flex:none;
+  }
+  header h1{font-size:16px; font-weight:700; letter-spacing:.5px}
+  header h1 span{color:var(--dim); font-weight:400}
+  .stat{display:flex; align-items:baseline; gap:8px}
+  #ratioVal{font-size:20px; font-weight:700; font-variant-numeric:tabular-nums}
+  #ratioTag{font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:1px}
+  #ratioDetail{font-size:11px; color:var(--dim)}
+  .r-good #ratioVal,.r-good #ratioTag{color:var(--good)}
+  .r-ok   #ratioVal,.r-ok   #ratioTag{color:var(--ok)}
+  .r-poor #ratioVal,.r-poor #ratioTag{color:var(--poor)}
+  .spacer{flex:1}
+  .hbtn{
+    background:var(--panel2); color:var(--text); border:1px solid var(--line);
+    padding:8px 14px; border-radius:10px; font-size:13px; font-weight:600; cursor:pointer;
+  }
+  .hbtn:hover{border-color:#ffffff30}
+  #awayBtn.isAway{background:var(--ok); color:#111; border-color:transparent}
+  #addBtn:disabled{opacity:.35; cursor:default}
+
+  /* ---------- grid ---------- */
+  main{flex:1; min-height:0; display:grid; gap:12px; padding:12px}
+  main[data-count="1"]{grid-template-columns:1fr; grid-template-rows:1fr}
+  main[data-count="2"]{grid-template-columns:1fr 1fr; grid-template-rows:1fr}
+  main[data-count="3"]{grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr}
+  main[data-count="3"] .card:nth-child(3){grid-column:1/-1}
+  main[data-count="4"]{grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr}
+
+  /* ---------- card ---------- */
+  .card{
+    background:var(--panel); border:1px solid var(--line); border-radius:18px;
+    display:flex; flex-direction:column; padding:12px 16px; min-height:0; min-width:0;
+    transition:opacity .25s, filter .25s;
+  }
+  .card.inactive{opacity:.35; filter:grayscale(.7); pointer-events:none}
+  .card-top{display:flex; align-items:center; gap:10px; flex:none}
+  .name{
+    font-size:14px; font-weight:700; outline:none; border-radius:6px; padding:2px 6px;
+    max-width:50%; overflow:hidden; white-space:nowrap;
+  }
+  .name:focus{background:var(--panel2)}
+  .dots{display:flex; gap:6px; align-items:center}
+  .dot{width:14px; height:14px; border-radius:50%; border:2px solid transparent; cursor:pointer; padding:0}
+  .dot.on{border-color:#fff; transform:scale(1.15)}
+  .cpick{width:16px; height:16px; border:none; background:none; padding:0; cursor:pointer}
+  .rm{
+    margin-left:auto; background:none; border:none; color:var(--dim); font-size:16px;
+    cursor:pointer; line-height:1; padding:4px 6px; border-radius:6px;
+  }
+  .rm:hover{color:var(--poor); background:var(--panel2)}
+
+  .ring-wrap{flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:4px 0}
+  .ring-wrap svg{height:100%; max-height:340px; max-width:100%; aspect-ratio:1}
+  .t-time{font-size:32px; font-weight:700; fill:var(--text); font-variant-numeric:tabular-nums}
+  .t-phase{font-size:11px; font-weight:600; fill:var(--dim); letter-spacing:2px; text-transform:uppercase}
+  .t-count{font-size:10px; fill:var(--dim)}
+  .prog{transition:stroke-dashoffset .4s linear}
+
+  .controls{display:flex; gap:8px; justify-content:center; flex:none; padding-bottom:8px}
+  .btn{
+    border:none; border-radius:10px; padding:9px 22px; font-size:13px; font-weight:700; cursor:pointer;
+  }
+  .btn.primary{background:var(--c,#4cd97b); color:#10131a}
+  .btn.ghost{background:var(--panel2); color:var(--dim); border:1px solid var(--line)}
+  .btn.ghost:hover{color:var(--text)}
+
+  .switches{display:flex; gap:18px; justify-content:center; flex:none; padding-bottom:2px; flex-wrap:wrap}
+  .switch{display:flex; align-items:center; gap:7px; cursor:pointer; font-size:12px; color:var(--dim); user-select:none}
+  .switch input{display:none}
+  .track{
+    width:32px; height:18px; border-radius:9px; background:#2a2f3d; position:relative; flex:none;
+    transition:background .2s;
+  }
+  .track::after{
+    content:""; position:absolute; top:2px; left:2px; width:14px; height:14px; border-radius:50%;
+    background:#9aa0b4; transition:left .2s, background .2s;
+  }
+  .switch input:checked + .track{background:var(--c,#4cd97b)}
+  .switch input:checked + .track::after{left:16px; background:#10131a}
+
+  /* ---------- away overlay ---------- */
+  #awayOverlay{
+    position:fixed; inset:0; background:#0f1115ee; backdrop-filter:blur(6px);
+    display:flex; align-items:center; justify-content:center; z-index:50;
+  }
+  #awayOverlay.hidden{display:none}
+  .away-box{text-align:center; display:flex; flex-direction:column; gap:14px; align-items:center}
+  .away-box .em{font-size:52px}
+  .away-box p{color:var(--dim); font-size:14px}
+  #awaySince{font-size:26px; font-weight:700; font-variant-numeric:tabular-nums}
+  #backBtn{
+    background:var(--good); color:#10131a; border:none; border-radius:12px;
+    padding:14px 34px; font-size:16px; font-weight:800; cursor:pointer;
+  }
+
+  /* ---------- toast ---------- */
+  #toast{
+    position:fixed; bottom:18px; left:50%; transform:translateX(-50%);
+    background:var(--panel2); border:1px solid var(--line); color:var(--text);
+    padding:10px 18px; border-radius:12px; font-size:13px; z-index:60;
+    opacity:0; pointer-events:none; transition:opacity .3s;
+  }
+  #toast.show{opacity:1}
+
+  @media (max-width:700px){
+    body{overflow:auto}
+    main{display:flex; flex-direction:column; overflow-y:auto}
+    .card{min-height:420px; flex:none}
+    header{flex-wrap:wrap}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Pomodoro <span>· focus board</span></h1>
+  <div class="stat" id="ratioBox">
+    <span id="ratioVal">–</span>
+    <span id="ratioTag"></span>
+    <span id="ratioDetail"></span>
+  </div>
+  <div class="spacer"></div>
+  <button class="hbtn" id="awayBtn">I am going away</button>
+  <button class="hbtn" id="addBtn">+ Add timer</button>
+</header>
+
+<main id="grid" data-count="1"></main>
+
+<div id="awayOverlay" class="hidden">
+  <div class="away-box">
+    <div class="em">🌿</div>
+    <div id="awaySince">00:00</div>
+    <p>You're away — the wasted-time clock is paused.</p>
+    <button id="backBtn">I am back</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(() => {
+"use strict";
+const KEY = "pomo-board-v1";
+const PALETTE = ["#ff6b6b","#f7b731","#4cd97b","#45aaf2","#a55eea","#fd79a8"];
+const R = 88, C = 2 * Math.PI * R;
+const $ = s => document.querySelector(s);
+
+const todayKey = () => {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+};
+const durations = t => t.longMode
+  ? { work: 50*60000, brk: 10*60000 }
+  : { work: 25*60000, brk:  5*60000 };
+const fmt = ms => {
+  const s = Math.max(0, Math.ceil(ms/1000));
+  return String(Math.floor(s/60)).padStart(2,"0") + ":" + String(s%60).padStart(2,"0");
+};
+const fmtMin = ms => Math.round(ms/60000) + "m";
+
+/* ---------- state ---------- */
+let uid = 1;
+function newTimer(n){
+  return { id: "t" + (uid++) + "_" + Date.now(), name: "Pomodoro " + n,
+    color: PALETTE[(n-1) % PALETTE.length], longMode: false, autoBreak: true,
+    sessions: 0, status: "idle", phase: "work", endsAt: null, duration: null, remainingMs: null };
+}
+function defaultState(){
+  const now = Date.now();
+  return { dayKey: todayKey(), dayStart: now, productiveMs: 0, awayMs: 0,
+    away: false, awayStartedAt: null, lastMark: now, timers: [newTimer(1)] };
+}
+let state;
+try {
+  const raw = localStorage.getItem(KEY);
+  state = raw ? JSON.parse(raw) : defaultState();
+  if (!state || !Array.isArray(state.timers) || !state.timers.length) state = defaultState();
+} catch(e){ state = defaultState(); }
+
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e){} }
+
+function resetDay(now){
+  state.dayKey = todayKey();
+  state.dayStart = now;
+  state.productiveMs = 0;
+  state.awayMs = 0;
+  if (state.away) state.awayStartedAt = now;
+  state.timers.forEach(t => t.sessions = 0);
+  state.lastMark = now;
+}
+
+function accrueTo(ts){
+  if (ts > state.lastMark){ state.productiveMs += ts - state.lastMark; state.lastMark = ts; }
+}
+
+/* ---------- phase machine ---------- */
+function completePhase(t, silent){
+  const d = durations(t);
+  if (t.phase === "work"){
+    if (!silent){ notify(t.name + " — work done!", "Time for a " + (d.brk/60000) + " minute break."); chime(); }
+    t.phase = "break";
+    t.duration = d.brk;
+    if (t.autoBreak){
+      t.endsAt = (t.endsAt || Date.now()) + d.brk;   // chain from exact work end
+    } else {
+      t.status = "paused"; t.remainingMs = d.brk; t.endsAt = null;
+    }
+  } else {
+    t.sessions++;
+    if (!silent){ notify(t.name + " — session complete 🎉", t.sessions + " session" + (t.sessions>1?"s":"") + " today. New orb earned."); chime(); }
+    t.status = "idle"; t.phase = "work"; t.endsAt = null; t.duration = null; t.remainingMs = null;
+  }
+}
+
+/* catch up on anything that finished while the tab was closed */
+function reconcile(){
+  const now = Date.now();
+  if (state.dayKey !== todayKey()) resetDay(now);
+  for (const t of state.timers){
+    while (t.status === "running" && now >= t.endsAt){
+      accrueTo(t.endsAt);
+      completePhase(t, true);
+    }
+  }
+  if (state.timers.some(t => t.status === "running")) accrueTo(now);
+  state.lastMark = now;
+}
+
+/* ---------- actions ---------- */
+function primaryAction(t){
+  const now = Date.now(), d = durations(t);
+  initAudio(); ensureNotifPermission();
+  if (t.status === "running"){                    // pause
+    t.remainingMs = Math.max(0, t.endsAt - now);
+    t.status = "paused"; t.endsAt = null;
+  } else if (t.status === "paused"){              // resume / start break
+    if (state.timers.some(x => x !== t && x.status === "running")) return;
+    t.endsAt = now + t.remainingMs;
+    if (!t.duration) t.duration = t.phase === "work" ? d.work : d.brk;
+    t.status = "running"; t.remainingMs = null;
+  } else {                                        // start work
+    if (state.timers.some(x => x !== t && x.status === "running")) return;
+    t.status = "running"; t.phase = "work";
+    t.duration = d.work; t.endsAt = now + d.work;
+  }
+  state.lastMark = Date.now();
+  updateAll(); save();
+}
+function resetTimer(t){
+  t.status = "idle"; t.phase = "work";
+  t.endsAt = null; t.duration = null; t.remainingMs = null;
+  updateAll(); save();
+}
+function toggleAway(){
+  const now = Date.now();
+  if (!state.away){
+    const r = state.timers.find(t => t.status === "running");
+    if (r){ accrueTo(now); r.remainingMs = Math.max(0, r.endsAt - now); r.status = "paused"; r.endsAt = null; }
+    state.away = true; state.awayStartedAt = now;
+  } else {
+    state.awayMs += now - state.awayStartedAt;
+    state.away = false; state.awayStartedAt = null;
+    state.lastMark = now;
+  }
+  updateAll(); save();
+}
+
+/* ---------- notifications / sound ---------- */
+function ensureNotifPermission(){
+  if (!("Notification" in window)) return;
+  if (Notification.permission === "default"){
+    Notification.requestPermission().then(p => {
+      if (p !== "granted") toast("System notifications blocked — you'll still get sound + tab title alerts.");
+    });
+  }
+}
+function notify(title, body){
+  flashTitle(title);
+  if ("Notification" in window && Notification.permission === "granted"){
+    try { new Notification(title, { body, silent: false }); } catch(e){}
+  }
+}
+let flashUntil = 0, flashOn = false;
+function flashTitle(msg){
+  flashUntil = Date.now() + 15000;
+  window.__flashMsg = msg;
+}
+let actx = null;
+function initAudio(){
+  try {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === "suspended") actx.resume();
+  } catch(e){}
+}
+function chime(){
+  if (!actx) return;
+  const t0 = actx.currentTime;
+  [[880,0],[1174.66,.18],[1567.98,.36]].forEach(([f,dt]) => {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = "sine"; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t0+dt);
+    g.gain.linearRampToValueAtTime(.25, t0+dt+.02);
+    g.gain.exponentialRampToValueAtTime(.001, t0+dt+.7);
+    o.connect(g); g.connect(actx.destination);
+    o.start(t0+dt); o.stop(t0+dt+.8);
+  });
+}
+let toastTimer = null;
+function toast(msg){
+  const el = $("#toast");
+  el.textContent = msg; el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 6000);
+}
+
+/* ---------- DOM ---------- */
+const grid = $("#grid");
+const refs = new Map();   // timer id -> element refs
+
+function orbPos(i){
+  const ring = i < 12 ? 0 : 1;
+  const radius = ring === 0 ? 68 : 50;
+  const slot = ring === 0 ? i : i - 12;
+  const a = (-90 + slot * 30) * Math.PI / 180;
+  return [100 + radius * Math.cos(a), 100 + radius * Math.sin(a)];
+}
+
+function buildCard(t){
+  const card = document.createElement("section");
+  card.className = "card";
+  card.style.setProperty("--c", t.color);
+  card.innerHTML = `
+    <div class="card-top">
+      <div class="name" contenteditable="true" spellcheck="false"></div>
+      <div class="dots"></div>
+      <button class="rm" title="Remove timer">✕</button>
+    </div>
+    <div class="ring-wrap">
+      <svg viewBox="0 0 200 200">
+        <circle cx="100" cy="100" r="${R}" fill="none" stroke="#ffffff14" stroke-width="8"/>
+        <circle class="prog" cx="100" cy="100" r="${R}" fill="none" stroke="${t.color}" stroke-width="8"
+                stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C}"
+                transform="rotate(-90 100 100)"/>
+        <g class="orbs"></g>
+        <text class="t-time" x="100" y="104" text-anchor="middle">25:00</text>
+        <text class="t-phase" x="100" y="126" text-anchor="middle">READY</text>
+        <text class="t-count" x="100" y="142" text-anchor="middle"></text>
+      </svg>
+    </div>
+    <div class="controls">
+      <button class="btn primary act">Start</button>
+      <button class="btn ghost rst">Reset</button>
+    </div>
+    <div class="switches">
+      <label class="switch"><input type="checkbox" class="sw-auto"><span class="track"></span>Auto-start break</label>
+      <label class="switch"><input type="checkbox" class="sw-long"><span class="track"></span>50 / 10 mode</label>
+    </div>`;
+
+  const r = {
+    card,
+    name:  card.querySelector(".name"),
+    dots:  card.querySelector(".dots"),
+    prog:  card.querySelector(".prog"),
+    orbs:  card.querySelector(".orbs"),
+    time:  card.querySelector(".t-time"),
+    phase: card.querySelector(".t-phase"),
+    count: card.querySelector(".t-count"),
+    act:   card.querySelector(".act"),
+    rst:   card.querySelector(".rst"),
+    swAuto: card.querySelector(".sw-auto"),
+    swLong: card.querySelector(".sw-long"),
+    rm:    card.querySelector(".rm"),
+  };
+  r.name.textContent = t.name;
+  r.swAuto.checked = t.autoBreak;
+  r.swLong.checked = t.longMode;
+
+  PALETTE.forEach(col => {
+    const b = document.createElement("button");
+    b.className = "dot"; b.style.background = col; b.title = col;
+    b.addEventListener("click", () => { t.color = col; applyColor(t); save(); });
+    r.dots.appendChild(b);
+  });
+  const pick = document.createElement("input");
+  pick.type = "color"; pick.className = "cpick"; pick.value = t.color; pick.title = "Custom color";
+  pick.addEventListener("input", () => { t.color = pick.value; applyColor(t); save(); });
+  r.dots.appendChild(pick);
+  r.pick = pick;
+
+  r.name.addEventListener("input", () => { t.name = r.name.textContent.trim() || t.name; save(); });
+  r.name.addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); r.name.blur(); } });
+  r.act.addEventListener("click", () => primaryAction(t));
+  r.rst.addEventListener("click", () => resetTimer(t));
+  r.swAuto.addEventListener("change", () => { t.autoBreak = r.swAuto.checked; save(); });
+  r.swLong.addEventListener("change", () => { t.longMode = r.swLong.checked; updateAll(); save(); });
+  r.rm.addEventListener("click", () => {
+    if (state.timers.length <= 1) return;
+    state.timers = state.timers.filter(x => x.id !== t.id);
+    renderCards(); save();
+  });
+
+  refs.set(t.id, r);
+  applyColor(t);
+  return card;
+}
+
+function applyColor(t){
+  const r = refs.get(t.id); if (!r) return;
+  r.card.style.setProperty("--c", t.color);
+  r.prog.setAttribute("stroke", t.color);
+  r.pick.value = t.color;
+  r.dots.querySelectorAll(".dot").forEach((d, i) => d.classList.toggle("on", PALETTE[i] === t.color));
+  r.orbs.querySelectorAll("circle").forEach(o => o.setAttribute("fill", t.color));
+}
+
+function renderCards(){
+  refs.clear();
+  grid.innerHTML = "";
+  state.timers.forEach(t => grid.appendChild(buildCard(t)));
+  grid.dataset.count = state.timers.length;
+  $("#addBtn").disabled = state.timers.length >= 4;
+  updateAll();
+}
+
+function updateAll(){
+  const now = Date.now();
+  const running = state.timers.find(t => t.status === "running");
+
+  for (const t of state.timers){
+    const r = refs.get(t.id); if (!r) continue;
+    const d = durations(t);
+    let remaining, frac, phaseLabel, actLabel;
+
+    if (t.status === "running"){
+      remaining = Math.max(0, t.endsAt - now);
+      frac = 1 - remaining / t.duration;
+      phaseLabel = t.phase === "work" ? "FOCUS" : "BREAK";
+      actLabel = "Pause";
+    } else if (t.status === "paused"){
+      remaining = t.remainingMs;
+      frac = 1 - remaining / (t.duration || (t.phase === "work" ? d.work : d.brk));
+      const pending = t.phase === "break" && t.remainingMs === (t.duration || d.brk);
+      phaseLabel = pending ? "BREAK READY" : (t.phase === "work" ? "PAUSED · FOCUS" : "PAUSED · BREAK");
+      actLabel = pending ? "Start break" : "Resume";
+    } else {
+      remaining = d.work; frac = 0; phaseLabel = "READY"; actLabel = "Start";
+    }
+
+    r.time.textContent = fmt(remaining);
+    r.phase.textContent = phaseLabel;
+    r.count.textContent = t.sessions ? t.sessions + " session" + (t.sessions>1?"s":"") + " today" : "";
+    r.prog.setAttribute("stroke-dashoffset", C * (1 - Math.min(1, Math.max(0, frac))));
+    r.prog.setAttribute("opacity", t.status === "running" && t.phase === "break" ? ".55" : "1");
+    r.act.textContent = actLabel;
+    r.card.classList.toggle("inactive", !!running && t !== running);
+
+    const shown = Math.min(t.sessions, 24);
+    if (r.orbs.childElementCount !== shown){
+      r.orbs.innerHTML = "";
+      for (let i = 0; i < shown; i++){
+        const [x, y] = orbPos(i);
+        const o = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        o.setAttribute("cx", x); o.setAttribute("cy", y); o.setAttribute("r", 5.5);
+        o.setAttribute("fill", t.color); o.setAttribute("opacity", ".9");
+        r.orbs.appendChild(o);
+      }
+    }
+  }
+
+  /* header: ratio */
+  const awayLive = state.away ? now - state.awayStartedAt : 0;
+  const total = Math.max(0, now - state.dayStart);
+  const wasted = Math.max(0, total - state.productiveMs - state.awayMs - awayLive);
+  const p = state.productiveMs, w = wasted;
+  const box = $("#ratioBox");
+  box.className = "stat";
+  let val, tag;
+  if (p < 1000 && w < 60000){ val = "–"; tag = ""; }
+  else if (w < 30000){ val = "∞ : 1"; tag = "perfect"; box.classList.add("r-good"); }
+  else {
+    const ratio = p / w;
+    val = ratio.toFixed(1) + " : 1";
+    if (ratio >= 2){ tag = "good pace"; box.classList.add("r-good"); }
+    else if (ratio >= 1){ tag = "could be better"; box.classList.add("r-ok"); }
+    else { tag = "poor — start a pomodoro!"; box.classList.add("r-poor"); }
+  }
+  $("#ratioVal").textContent = val;
+  $("#ratioTag").textContent = tag;
+  $("#ratioDetail").textContent = fmtMin(p) + " focus · " + fmtMin(w) + " wasted";
+
+  /* away UI */
+  $("#awayOverlay").classList.toggle("hidden", !state.away);
+  $("#awayBtn").textContent = state.away ? "I am back" : "I am going away";
+  $("#awayBtn").classList.toggle("isAway", state.away);
+  if (state.away) $("#awaySince").textContent = fmt(awayLive);
+
+  /* tab title */
+  if (Date.now() < flashUntil){
+    flashOn = !flashOn;
+    document.title = flashOn ? "⏰ " + (window.__flashMsg || "Time!") : "Pomodoro";
+  } else if (running){
+    document.title = fmt(running.endsAt - now) + (running.phase === "work" ? " 🔴 " : " 🟢 ") + running.name;
+  } else {
+    document.title = "Pomodoro";
+  }
+}
+
+/* ---------- tick ---------- */
+function tick(){
+  const now = Date.now();
+  if (state.dayKey !== todayKey()) resetDay(now);
+  const running = state.timers.find(t => t.status === "running");
+  if (running){
+    accrueTo(now);
+    if (now >= running.endsAt) completePhase(running, false);
+  }
+  state.lastMark = now;
+  updateAll();
+  save();
+}
+
+/* ---------- wire up ---------- */
+$("#addBtn").addEventListener("click", () => {
+  if (state.timers.length >= 4) return;
+  state.timers.push(newTimer(state.timers.length + 1));
+  renderCards(); save();
+});
+$("#awayBtn").addEventListener("click", toggleAway);
+$("#backBtn").addEventListener("click", toggleAway);
+window.addEventListener("beforeunload", save);
+document.addEventListener("visibilitychange", () => { if (!document.hidden){ reconcile(); updateAll(); } });
+
+reconcile();
+renderCards();
+setInterval(tick, 500);
+
+/* debug handle */
+window.__pomo = { get state(){ return state; }, save, tick, reconcile, updateAll };
+})();
+</script>
+</body>
+</html>
