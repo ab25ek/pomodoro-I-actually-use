@@ -38,6 +38,8 @@
   }
   .hbtn:hover{border-color:#ffffff30}
   #awayBtn.isAway{background:var(--ok); color:#111; border-color:transparent}
+  .hbtn.danger{color:var(--dim)}
+  .hbtn.danger:hover{color:var(--poor); border-color:var(--poor)}
   #addBtn:disabled{opacity:.35; cursor:default}
 
   /* ---------- grid ---------- */
@@ -144,6 +146,7 @@
   <div class="spacer"></div>
   <button class="hbtn" id="awayBtn">I am going away</button>
   <button class="hbtn" id="addBtn">+ Add timer</button>
+  <button class="hbtn danger" id="wipeBtn" title="Erase all data and start fresh">Reset data</button>
 </header>
 
 <main id="grid" data-count="1"></main>
@@ -199,7 +202,8 @@ try {
   if (!state || !Array.isArray(state.timers) || !state.timers.length) state = defaultState();
 } catch(e){ state = defaultState(); }
 
-function save(){ try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e){} }
+let wiping = false;   // blocks the beforeunload/tick save from resurrecting wiped data
+function save(){ if (wiping) return; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e){} }
 
 function resetDay(now){
   state.dayKey = todayKey();
@@ -548,6 +552,12 @@ $("#addBtn").addEventListener("click", () => {
   renderCards(); save();
 });
 $("#awayBtn").addEventListener("click", toggleAway);
+$("#wipeBtn").addEventListener("click", () => {
+  if (!confirm("Erase ALL pomodoro data — timers, sessions, orbs, and today's ratio — and start fresh?")) return;
+  wiping = true;
+  try { localStorage.removeItem(KEY); } catch(e){}
+  location.reload();
+});
 $("#backBtn").addEventListener("click", toggleAway);
 window.addEventListener("beforeunload", save);
 document.addEventListener("visibilitychange", () => { if (!document.hidden){ reconcile(); updateAll(); } });
