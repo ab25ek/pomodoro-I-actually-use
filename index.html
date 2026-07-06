@@ -202,6 +202,17 @@ try {
   if (!state || !Array.isArray(state.timers) || !state.timers.length) state = defaultState();
 } catch(e){ state = defaultState(); }
 
+/* one-shot metrics reset requested 2026-07-06 — runs once per browser, then never again */
+if (!localStorage.getItem("pomo-metrics-reset-1")){
+  const now = Date.now();
+  state.dayKey = todayKey(); state.dayStart = now;
+  state.productiveMs = 0; state.awayMs = 0;
+  state.away = false; state.awayStartedAt = null; state.lastMark = now;
+  state.timers.forEach(t => { t.sessions = 0; t.status = "idle"; t.phase = "work";
+    t.endsAt = null; t.duration = null; t.remainingMs = null; });
+  try { localStorage.setItem("pomo-metrics-reset-1", "1"); } catch(e){}
+}
+
 let wiping = false;   // blocks the beforeunload/tick save from resurrecting wiped data
 function save(){ if (wiping) return; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e){} }
 
